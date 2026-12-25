@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PaintBoom 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b1020; color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+      user-select: none; touch-action: none;
+    }
+    #rotate-warning {
+      display: none; position: fixed; inset: 0; z-index: 9999;
+      background: rgba(11, 16, 32, 0.96);
+      flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; text-align: center; padding: 24px;
+    }
+    @media (orientation: portrait) and (max-width: 900px) {
+      #rotate-warning { display: flex; }
+    }
+    .phone-icon {
+      width: 56px; height: 92px; border: 3px solid #38bdf8; border-radius: 12px;
+      animation: rot 1.8s ease-in-out infinite;
+    }
+    @keyframes rot {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-90deg); }
+    }
+    #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    .overlay {
+      position: fixed; inset: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at top, rgba(15, 23, 42, 0.85), rgba(2, 6, 23, 0.95));
+      padding: 16px;
+    }
+    .hidden { display: none !important; }
+    .card {
+      width: min(860px, 96vw); max-height: 92vh; overflow-y: auto;
+      background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 20px; padding: 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+    }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .title { font-size: 26px; font-weight: 900; letter-spacing: 0.5px; color: #38bdf8; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: #38bdf8; color: #061220; border: none; border-radius: 12px;
+      padding: 10px 14px; font-weight: 800; font-size: 13px; cursor: pointer;
+    }
+    button.secondary { background: rgba(30, 41, 59, 0.95); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.3); }
+    button.active { background: #22c55e; color: #052e16; }
+    .char-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 10px; margin: 12px 0 16px; }
+    .char-card {
+      background: rgba(30, 41, 59, 0.75); border: 2px solid transparent; border-radius: 14px;
+      padding: 10px; text-align: center; cursor: pointer;
+    }
+    .char-card.selected { border-color: #38bdf8; background: rgba(56, 189, 248, 0.16); }
+    .char-avatar { width: 52px; height: 52px; border-radius: 50%; margin: 0 auto 6px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; color: #0b1020; }
+    .mode-box { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .panel { background: rgba(30, 41, 59, 0.65); border: 1px solid rgba(148,163,184,0.2); border-radius: 14px; padding: 12px; }
+    input {
+      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.35);
+      background: #0b1020; color: #f8fafc; font-size: 14px; margin-top: 8px;
+    }
+    #hud {
+      position: fixed; inset: 0; z-index: 10; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between; padding: 12px;
+    }
+    .hud-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .hud-pill {
+      pointer-events: auto; background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148,163,184,0.28);
+      border-radius: 12px; padding: 8px 12px; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .crosshair {
+      position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%);
+      border: 2px solid rgba(255,255,255,0.85); border-radius: 50%; pointer-events: none; z-index: 9;
+    }
+    .touch-controls { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
+    #stick-zone {
+      position: absolute; left: 18px; bottom: 18px; width: 130px; height: 130px;
+      border-radius: 50%; background: rgba(15, 23, 42, 0.45); border: 2px solid rgba(56,189,248,0.5);
+      pointer-events: auto;
+    }
+    #stick-knob {
+      position: absolute; left: 40px; top: 40px; width: 50px; height: 50px;
+      border-radius: 50%; background: rgba(56,189,248,0.85);
+    }
+    #look-zone {
+      position: absolute; right: 0; top: 0; width: 58%; height: 100%;
+      pointer-events: auto;
+    }
+    .action-btns {
+      position: absolute; right: 20px; bottom: 22px; z-index: 12;
+      display: flex; gap: 10px; pointer-events: auto;
+    }
+    .action-btn { width: 72px; height: 72px; border-radius: 50%; font-size: 13px; }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(148,163,184,0.15); }
+    .setting-row:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <div id="rotate-warning">
+    <div class="phone-icon"></div>
+    <h2>En iyi deneyim için telefonu yan çevirin</h2>
+    <p style="color:#94a3b8;max-width:320px;">PaintBoom 3D yatay ekranda joystick ve parmakla kamera kaydırma ile oynanır.</p>
+    <button onclick="tryLandscape()">Tam Ekran / Yatay Dene</button>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+  <div class="crosshair hidden" id="crosshair"></div>
+
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-pill">
+        <span id="hud-char">Paye</span> • <span>Can: <b id="hud-hp">100</b></span> • <span>Skor: <b id="hud-score">0</b></span>
+        <span id="hud-room" style="color:#38bdf8;"></span>
+      </div>
+      <div class="hud-pill">
+        <button class="secondary" onclick="toggleCam()">Kamera (V): <span id="cam-label">3. Şahıs</span></button>
+        <button class="secondary" onclick="openSettings()">Ayarlar</button>
+        <button class="secondary" onclick="exitToMenu()">Menü</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="touch-controls hidden" id="touch-controls">
+    <div id="look-zone"></div>
+    <div id="stick-zone"><div id="stick-knob"></div></div>
+    <div class="action-btns">
+      <button class="secondary action-btn" id="jump-btn">ZIPLA</button>
+      <button class="action-btn" id="fire-btn">BOYA</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="menu-overlay">
+    <div class="card">
+      <div class="top-bar">
+        <div>
+          <div class="title">PaintBoom 3D</div>
+          <div style="color:#94a3b8;font-size:13px;">Şiddetsiz 3D Paintball • Tek Kişilik & Boomkey Tarzı Oda Sistemi</div>
+        </div>
+        <div class="btn-row">
+          <button class="secondary" onclick="openSettings()">Ayarlar</button>
+          <button class="secondary" onclick="downloadSelf()">Uygulamayı İndir (.html)</button>
+        </div>
+      </div>
+
+      <div style="font-weight:700;font-size:14px;">Karakter Seç (7 Karakter)</div>
+      <div class="char-grid" id="char-grid"></div>
+
+      <div class="mode-box">
+        <div class="panel">
+          <div style="font-weight:800;margin-bottom:8px;">Mod Seçimi</div>
+          <div class="btn-row">
+            <button id="mode-solo" class="active" onclick="setMode('solo')">Tek Kişilik</button>
+            <button id="mode-online" class="secondary" onclick="setMode('online')">Online</button>
+          </div>
+          <div id="online-box" class="hidden" style="margin-top:10px;">
+            <div class="btn-row">
+              <button onclick="createRoom()">Oda Oluştur</button>
+              <button class="secondary" onclick="joinRoom()">Oda Kodu Gir</button>
+            </div>
+            <input id="room-input" placeholder="6 haneli oda kodu (örn. 482910)" maxlength="6" />
+            <div id="room-status" style="margin-top:6px;font-size:12px;color:#4ade80;"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div style="font-weight:800;margin-bottom:6px;">Hızlı Başlat</div>
+          <p style="font-size:13px;color:#cbd5e1;line-height:1.45;">
+            PC'de <b>WASD</b> hareket, <b>Fare</b> kamera, <b>Sol Tık</b> boya atışı, <b>Space</b> zıplama, <b>V</b> kamera açısı.<br/>
+            Telefonda sol joystick ile yürü, sağda parmağını kaydırarak kamerayı çevir.
+          </p>
+          <button style="width:100%;margin-top:10px;padding:12px;font-size:15px;" onclick="startGame()">Oyuna Başla</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="settings-overlay">
+    <div class="card" style="max-width:520px;">
+      <div class="top-bar">
+        <div class="title" style="font-size:20px;">Ayarlar</div>
+        <button class="secondary" onclick="closeSettings()">Kapat</button>
+      </div>
+      <div class="setting-row">
+        <span>Grafik Kalitesi</span>
+        <select id="opt-quality" onchange="saveSettings()">
+          <option value="low">Düşük</option>
+          <option value="medium">Orta</option>
+          <option value="high">Yüksek</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <span>Kamera Hassasiyeti: <b id="opt-sens-val">1.0</b></span>
+        <input id="opt-sens" type="range" min="0.3" max="2.5" step="0.1" style="width:180px;margin:0;" oninput="saveSettings()" />
+      </div>
+      <div class="setting-row">
+        <span>Varsayılan Kamera</span>
+        <select id="opt-cam" onchange="saveSettings()">
+          <option value="third">3. Şahıs (Arkadan)</option>
+          <option value="first">1. Şahıs</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <span>Y Ekseni Ters Çevir (Invert Y)</span>
+        <input id="opt-invert" type="checkbox" style="width:22px;height:22px;margin:0;" onchange="saveSettings()" />
+      </div>
+      <div class="setting-row">
+        <span>Dokunmatik Kontroller</span>
+        <input id="opt-touch" type="checkbox" style="width:22px;height:22px;margin:0;" onchange="saveSettings()" />
+      </div>
+      <div class="btn-row" style="margin-top:14px;justify-content:flex-end;">
+        <button class="secondary" onclick="resetSettings()">Varsayılana Dön</button>
+        <button onclick="closeSettings()">Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CHARACTERS = [
+      { id: 'paye', name: 'Paye', color: '#86efac', hair: '#111827' },
+      { id: 'yachi', name: 'Yachi', color: '#fde047', hair: '#facc15' },
+      { id: 'hinata', name: 'Hinata', color: '#fb923c', hair: '#f97316' },
+      { id: 'sora', name: 'Sora', color: '#93c5fd', hair: '#1e293b' },
+      { id: 'kuro', name: 'Kuro', color: '#c4b5fd', hair: '#0f172a' },
+      { id: 'mina', name: 'Mina', color: '#f9a8d4', hair: '#312e81' },
+      { id: 'luna', name: 'Luna', color: '#e2e8f0', hair: '#64748b' }
+    ];
+
+    const defaults = { quality: 'medium', sens: 1.0, cam: 'third', invertY: false, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0 };
+    let settings = Object.assign({}, defaults, JSON.parse(localStorage.getItem('paintboom_settings') || '{}'));
+    let selectedChar = CHARACTERS[0];
+    let mode = 'solo';
+    let roomCode = '';
+    let inGame = false;
+    let camMode = settings.cam;
+
+    // 2.5D/3D-style perspective arena renderer on Canvas (offline, zero external CDN dependency)
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const keys = {};
+    let player = { x: 0, z: 0, y: 0, vy: 0, yaw: 0, pitch: 0, hp: 100, score: 0 };
+    let bots = [];
+    let projectiles = [];
+    let splats = [];
+    let lastShot = 0;
+
+    function resize() {
+      const scale = settings.quality === 'high' ? Math.min(window.devicePixelRatio || 1, 2) : settings.quality === 'medium' ? 1.25 : 0.9;
+      canvas.width = Math.floor(window.innerWidth * scale);
+      canvas.height = Math.floor(window.innerHeight * scale);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+
+    function renderCharGrid() {
+      const grid = document.getElementById('char-grid');
+      grid.innerHTML = '';
+      CHARACTERS.forEach((c, idx) => {
+        const el = document.createElement('div');
+        el.className = 'char-card' + (c.id === selectedChar.id ? ' selected' : '');
+        el.innerHTML = `<div class="char-avatar" style="background:${c.color};border:3px solid ${c.hair};">${c.name[0]}</div><div style="font-weight:800;font-size:13px;">${c.name}</div>`;
+        el.onclick = () => { selectedChar = CHARACTERS[idx]; renderCharGrid(); };
+        grid.appendChild(el);
+      });
+    }
+
+    function setMode(m) {
+      mode = m;
+      document.getElementById('mode-solo').className = m === 'solo' ? 'active' : 'secondary';
+      document.getElementById('mode-online').className = m === 'online' ? 'active' : 'secondary';
+      document.getElementById('online-box').classList.toggle('hidden', m !== 'online');
+    }
+
+    function createRoom() {
+      roomCode = String(Math.floor(100000 + Math.random() * 900000));
+      document.getElementById('room-input').value = roomCode;
+      document.getElementById('room-status').textContent = 'Oda oluşturuldu: ' + roomCode + ' (Arkadaşlarınla paylaş)';
+    }
+
+    function joinRoom() {
+      const val = (document.getElementById('room-input').value || '').trim();
+      if (val.length < 4) {
+        document.getElementById('room-status').textContent = 'Lütfen geçerli bir oda kodu gir.';
+        return;
+      }
+      roomCode = val;
+      document.getElementById('room-status').textContent = 'Odaya bağlanmaya hazır: ' + roomCode;
+    }
+
+    function applySettingsUI() {
+      document.getElementById('opt-quality').value = settings.quality;
+      document.getElementById('opt-sens').value = settings.sens;
+      document.getElementById('opt-sens-val').textContent = Number(settings.sens).toFixed(1);
+      document.getElementById('opt-cam').value = settings.cam;
+      document.getElementById('opt-invert').checked = !!settings.invertY;
+      document.getElementById('opt-touch').checked = !!settings.touch;
+      document.getElementById('touch-controls').classList.toggle('hidden', !inGame || !settings.touch);
+    }
+
+    function saveSettings() {
+      settings.quality = document.getElementById('opt-quality').value;
+      settings.sens = parseFloat(document.getElementById('opt-sens').value);
+      settings.cam = document.getElementById('opt-cam').value;
+      settings.invertY = document.getElementById('opt-invert').checked;
+      settings.touch = document.getElementById('opt-touch').checked;
+      localStorage.setItem('paintboom_settings', JSON.stringify(settings));
+      document.getElementById('opt-sens-val').textContent = settings.sens.toFixed(1);
+      resize();
+      applySettingsUI();
+    }
+
+    function resetSettings() {
+      settings = Object.assign({}, defaults);
+      localStorage.setItem('paintboom_settings', JSON.stringify(settings));
+      camMode = settings.cam;
+      applySettingsUI();
+    }
+
+    function openSettings() { applySettingsUI(); document.getElementById('settings-overlay').classList.remove('hidden'); }
+    function closeSettings() { document.getElementById('settings-overlay').classList.add('hidden'); }
+
+    function tryLandscape() {
+      if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+    }
+
+    function toggleCam() {
+      camMode = camMode === 'third' ? 'first' : 'third';
+      document.getElementById('cam-label').textContent = camMode === 'third' ? '3. Şahıs' : '1. Şahıs';
+    }
+
+    function startGame() {
+      if (mode === 'online' && !roomCode) {
+        const val = (document.getElementById('room-input').value || '').trim();
+        if (val) roomCode = val;
+      }
+      camMode = settings.cam;
+      document.getElementById('cam-label').textContent = camMode === 'third' ? '3. Şahıs' : '1. Şahıs';
+      document.getElementById('hud-char').textContent = selectedChar.name;
+      document.getElementById('hud-room').textContent = mode === 'online' && roomCode ? ' • Oda: ' + roomCode : ' • Tek Kişilik';
+      player = { x: 0, z: 0, y: 0, vy: 0, yaw: 0, pitch: 0, hp: 100, score: 0 };
+      projectiles = [];
+      splats = [];
+      bots = CHARACTERS.filter(c => c.id !== selectedChar.id).slice(0, 4).map((c, i) => ({
+        x: (i - 1.5) * 140, z: -260 - (i % 2) * 120, char: c, dir: Math.random() * Math.PI * 2, timer: 0
+      }));
+      inGame = true;
+      document.getElementById('menu-overlay').classList.add('hidden');
+      document.getElementById('hud').classList.remove('hidden');
+      document.getElementById('crosshair').classList.remove('hidden');
+      applySettingsUI();
+      tryLandscape();
+    }
+
+    function exitToMenu() {
+      inGame = false;
+      document.getElementById('hud').classList.add('hidden');
+      document.getElementById('crosshair').classList.add('hidden');
+      document.getElementById('touch-controls').classList.add('hidden');
+      document.getElementById('menu-overlay').classList.remove('hidden');
+    }
+
+    function shoot() {
+      const now = performance.now();
+      if (now - lastShot < 180) return;
+      lastShot = now;
+      const speed = 14;
+      projectiles.push({
+        x: player.x, z: player.z, y: 34 + player.y,
+        vx: Math.sin(player.yaw) * speed,
+        vz: -Math.cos(player.yaw) * speed,
+        vy: Math.sin(player.pitch) * speed + 1.2,
+        color: selectedChar.color, life: 90
+      });
+    }
+
+    function downloadSelf() {
+      const blob = new Blob([document.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'PaintBoom_3D.html';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // Keyboard & mouse controls
+    window.addEventListener('keydown', e => {
+      keys[e.key.toLowerCase()] = true;
+      if (inGame && e.key.toLowerCase() === 'v') toggleCam();
+      if (inGame && e.code === 'Space' && player.y === 0) player.vy = 9;
+    });
+    window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+    canvas.addEventListener('mousedown', () => { if (inGame) shoot(); });
+    window.addEventListener('mousemove', e => {
+      if (!inGame || document.pointerLockElement !== canvas) return;
+      const inv = settings.invertY ? -1 : 1;
+      player.yaw += e.movementX * 0.003 * settings.sens;
+      player.pitch = Math.max(-0.5, Math.min(0.5, player.pitch - e.movementY * 0.0025 * settings.sens * inv));
+    });
+    canvas.addEventListener('click', () => {
+      if (inGame && !settings.touch && canvas.requestPointerLock) canvas.requestPointerLock();
+    });
+
+    // Touch joystick & camera drag
+    let stickVec = { x: 0, y: 0 }, stickId = null, lookId = null, lastLook = { x: 0, y: 0 };
+    const stickZone = document.getElementById('stick-zone');
+    const stickKnob = document.getElementById('stick-knob');
+    const lookZone = document.getElementById('look-zone');
+
+    stickZone.addEventListener('touchstart', e => {
+      const t = e.changedTouches[0]; stickId = t.identifier;
+    }, { passive: true });
+    stickZone.addEventListener('touchmove', e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== stickId) continue;
+        const r = stickZone.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        let dx = t.clientX - cx, dy = t.clientY - cy;
+        const max = 40, dist = Math.hypot(dx, dy);
+        if (dist > max) { dx = dx / dist * max; dy = dy / dist * max; }
+        stickKnob.style.left = (40 + dx) + 'px';
+        stickKnob.style.top = (40 + dy) + 'px';
+        stickVec = { x: dx / max, y: dy / max };
+      }
+    }, { passive: true });
+    const endStick = () => { stickId = null; stickVec = { x: 0, y: 0 }; stickKnob.style.left = '40px'; stickKnob.style.top = '40px'; };
+    stickZone.addEventListener('touchend', endStick); stickZone.addEventListener('touchcancel', endStick);
+
+    lookZone.addEventListener('touchstart', e => {
+      const t = e.changedTouches[0]; lookId = t.identifier; lastLook = { x: t.clientX, y: t.clientY };
+    }, { passive: true });
+    lookZone.addEventListener('touchmove', e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== lookId) continue;
+        const dx = t.clientX - lastLook.x, dy = t.clientY - lastLook.y;
+        const inv = settings.invertY ? -1 : 1;
+        player.yaw += dx * 0.007 * settings.sens;
+        player.pitch = Math.max(-0.5, Math.min(0.5, player.pitch - dy * 0.005 * settings.sens * inv));
+        lastLook = { x: t.clientX, y: t.clientY };
+      }
+    }, { passive: true });
+    lookZone.addEventListener('touchend', () => { lookId = null; });
+    document.getElementById('jump-btn').addEventListener('touchstart', () => { if (player.y === 0) player.vy = 9; });
+    document.getElementById('fire-btn').addEventListener('touchstart', () => { if (inGame) shoot(); });
+
+    function project(wx, wy, wz) {
+      const dx = wx - player.x, dz = wz - player.z;
+      const cos = Math.cos(-player.yaw), sin = Math.sin(-player.yaw);
+      const rx = dx * cos - dz * sin;
+      const rz = dx * sin + dz * cos;
+      if (rz >= -10) return null;
+      const fov = 520;
+      const scale = fov / (-rz);
+      const w = window.innerWidth, h = window.innerHeight;
+      const camOffsetY = camMode === 'third' ? -18 : 0;
+      return {
+        x: w / 2 + rx * scale,
+        y: h / 2 - (wy - (34 + player.y)) * scale + player.pitch * 260 + camOffsetY,
+        scale, dist: -rz
+      };
+    }
+
+    function drawCharacter(p, char, isPlayerBack) {
+      const s = Math.max(0.25, p.scale * 0.9);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      // Legs
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-11 * s, 10 * s, 9 * s, 26 * s);
+      ctx.fillRect(2 * s, 10 * s, 9 * s, 26 * s);
+      // Torso
+      ctx.fillStyle = char.color;
+      ctx.fillRect(-15 * s, -16 * s, 30 * s, 28 * s);
+      // Head
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath(); ctx.arc(0, -30 * s, 14 * s, 0, Math.PI * 2); ctx.fill();
+      // Hair (back view shows hair clearly)
+      ctx.fillStyle = char.hair;
+      ctx.beginPath(); ctx.arc(0, -33 * s, 15 * s, Math.PI * 0.85, Math.PI * 2.15); ctx.fill();
+      if (isPlayerBack) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(10 * s, -8 * s, 18 * s, 6 * s);
+      }
+      ctx.restore();
+    }
+
+    function loop() {
+      const w = window.innerWidth, h = window.innerHeight;
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, '#0ea5e9'); sky.addColorStop(0.52, '#bae6fd'); sky.addColorStop(0.52, '#1e293b'); sky.addColorStop(1, '#0f172a');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+
+      if (inGame) {
+        let moveF = stickVec.y ? -stickVec.y : (keys['w'] || keys['arrowup'] ? 1 : 0) - (keys['s'] || keys['arrowdown'] ? 1 : 0);
+        let moveR = stickVec.x ? stickVec.x : (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
+        const speed = 4.2;
+        player.x += (Math.sin(player.yaw) * moveF + Math.cos(player.yaw) * moveR) * speed;
+        player.z += (-Math.cos(player.yaw) * moveF + Math.sin(player.yaw) * moveR) * speed;
+        player.x = Math.max(-600, Math.min(600, player.x));
+        player.z = Math.max(-600, Math.min(600, player.z));
+
+        player.vy -= 0.45; player.y += player.vy;
+        if (player.y <= 0) { player.y = 0; player.vy = 0; }
+
+        // Arena grid floor
+        ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+        for (let g = -600; g <= 600; g += 120) {
+          const a = project(g, 0, -600), b = project(g, 0, 600);
+          if (a && b) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+          const c = project(-600, 0, g), d = project(600, 0, g);
+          if (c && d) { ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke(); }
+        }
+
+        // Paint splats
+        for (const sp of splats) {
+          const pr = project(sp.x, 1, sp.z);
+          if (!pr) continue;
+          ctx.fillStyle = sp.color;
+          ctx.beginPath(); ctx.arc(pr.x, pr.y, Math.max(3, 18 * pr.scale), 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Bots
+        for (const b of bots) {
+          b.timer += 0.02;
+          b.x += Math.cos(b.dir + Math.sin(b.timer)) * 1.4;
+          b.z += Math.sin(b.dir + Math.cos(b.timer)) * 1.4;
+          const pr = project(b.x, 32, b.z);
+          if (pr) drawCharacter(pr, b.char, false);
+        }
+
+        // Projectiles
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          const p = projectiles[i];
+          p.x += p.vx; p.y += p.vy; p.z += p.vz; p.vy -= 0.12; p.life--;
+          if (p.y <= 0) {
+            splats.push({ x: p.x, z: p.z, color: p.color });
+            if (splats.length > (settings.quality === 'high' ? 160 : 70)) splats.shift();
+            projectiles.splice(i, 1); continue;
+          }
+          for (const b of bots) {
+            if (Math.hypot(p.x - b.x, p.z - b.z) < 28 && Math.abs(p.y - 35) < 35) {
+              player.score += 25;
+              document.getElementById('hud-score').textContent = player.score;
+              splats.push({ x: b.x, z: b.z, color: p.color });
+              b.x = (Math.random() - 0.5) * 700; b.z = -200 - Math.random() * 350;
+              projectiles.splice(i, 1); break;
+            }
+          }
+          if (projectiles[i]) {
+            const pr = project(p.x, p.y, p.z);
+            if (pr) {
+              ctx.fillStyle = p.color;
+              ctx.beginPath(); ctx.arc(pr.x, pr.y, Math.max(3, 8 * pr.scale), 0, Math.PI * 2); ctx.fill();
+            }
+            if (p.life <= 0) projectiles.splice(i, 1);
+          }
+        }
+
+        // 3rd person back view character
+        if (camMode === 'third') {
+          drawCharacter({ x: w / 2, y: h * 0.72 - player.y * 1.4, scale: 1.55 }, selectedChar, true);
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+
+    renderCharGrid();
+    setMode('solo');
+    resize();
+    loop();
+  </script>
+</body>
+</html>
